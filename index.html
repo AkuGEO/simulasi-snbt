@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem AIG & IRT Terpadu SNBT - Multi Logic</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .option-btn { transition: all 0.2s ease-in-out; }
+        .option-btn.selected { border-color: #3b82f6; background-color: #eff6ff; }
+        .option-btn.correct { border-color: #22c55e; background-color: #f0fdf4; }
+        .option-btn.wrong { border-color: #ef4444; background-color: #fef2f2; }
+        .progress-bar-fill { transition: width 0.3s ease; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white p-4 shadow-md sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">SNBT Engine v3.0</h1>
+                <p class="text-xs text-slate-400">Multi-Logic Blueprint | Engine: Laura</p>
+            </div>
+            <div class="text-left md:text-right flex flex-col gap-1">
+                <div class="text-sm">Progres Ujian: <span id="globalProgress" class="font-bold text-white">0/155</span></div>
+                <div class="w-full md:w-48 bg-slate-700 rounded-full h-2">
+                    <div id="progressBar" class="bg-blue-500 h-2 rounded-full progress-bar-fill" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-4 md:p-8 flex justify-center">
+        <div class="w-full max-w-4xl">
+            
+            <!-- Welcome Screen -->
+            <div id="welcomeScreen" class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+                <h2 class="text-2xl font-bold mb-4">Simulasi Penuh UTBK SNBT</h2>
+                <p class="mb-6 text-slate-600 max-w-2xl mx-auto">Sistem v4.0 terhubung langsung dengan AI generatif. Mesin akan merancang narasi, kalkulasi, dan pengecoh (distractor) secara dinamis sesuai standar IRT untuk setiap soal secara waktu nyata.</p>
+
+                <button onclick="app.startExam()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-8 rounded-lg shadow-sm transition">
+                    Mulai Ujian Penuh
+                </button>
+            </div>
+
+            <!-- Loading Screen (New) -->
+            <div id="loadingScreen" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center my-8">
+                <div class="animate-spin inline-block w-10 h-10 border-[4px] border-current border-t-transparent text-blue-600 rounded-full" role="status" aria-label="loading">
+                    <span class="sr-only">Memuat...</span>
+                </div>
+                <h3 class="mt-4 text-lg font-semibold text-slate-700">Mesin AI Sedang Mengalibrasi Soal...</h3>
+                <p class="text-sm text-slate-500" id="loadingText">Menghubungkan ke Gemini API secara waktu nyata.</p>
+            </div>
+
+            <!-- Question Screen -->
+            <div id="questionScreen" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-4 mb-6 gap-2">
+                    <div>
+                        <span class="font-semibold text-blue-600 uppercase tracking-wider text-sm block" id="questionCategory">Subtes</span>
+                        <span class="text-xs text-slate-500" id="subtestProgress">Soal 1 dari 20</span>
+                    </div>
+                    <span class="bg-slate-100 text-slate-600 px-3 py-1 rounded-full text-xs font-mono" id="questionId">ID: XXX-000</span>
+                </div>
+                
+                <div class="prose max-w-none mb-8 text-lg leading-relaxed text-slate-700" id="questionText">
+                    <!-- Text goes here -->
+                </div>
+
+                <div class="space-y-3" id="optionsContainer">
+                    <!-- Options go here -->
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-100 flex justify-end">
+                    <button id="submitBtn" onclick="app.submitAnswer()" disabled class="bg-slate-300 text-slate-500 font-semibold py-2 px-6 rounded-lg cursor-not-allowed transition">
+                        Kunci Jawaban
+                    </button>
+                </div>
+            </div>
+
+            <!-- Evaluation Screen -->
+            <div id="evaluationScreen" class="hidden mt-6 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-10">
+                <div id="evalHeader" class="p-4 text-white font-bold text-lg">
+                    <!-- Evaluasi Title -->
+                </div>
+                <div class="p-6 md:p-8">
+                    <h3 class="font-bold text-slate-800 mb-2">Analisis Logika:</h3>
+                    <div id="explanationText" class="text-slate-600 mb-6 leading-relaxed">
+                        <!-- Explanation -->
+                    </div>
+                    
+                    <h3 class="font-bold text-slate-800 mb-2">Anatomi Distractor:</h3>
+                    <ul id="distractorList" class="space-y-2 text-sm text-slate-600 mb-8 list-disc pl-5">
+                        <!-- Distractor breakdown -->
+                    </ul>
+
+                    <div class="flex justify-end">
+                        <button onclick="app.nextQuestion()" id="nextBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg shadow-sm transition">
+                            Lanjut ke Soal Berikutnya
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Error Screen (New) -->
+            <div id="errorScreen" class="hidden bg-white rounded-xl shadow-sm border border-red-200 p-8 text-center my-8">
+                <div class="text-red-500 text-5xl mb-4">⚠️</div>
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Koneksi Mesin Terputus</h3>
+                <p class="text-slate-600 mb-6">AI gagal menghasilkan struktur soal setelah melakukan percobaan otomatis maksimal.</p>
+                <button onclick="app.renderCurrentQuestion()" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 px-6 rounded-lg transition">
+                    Coba Hubungkan Ulang
+                </button>
+            </div>
+
+            <!-- End Screen -->
+            <div id="endScreen" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center">
+                <h2 class="text-3xl font-bold mb-4 text-slate-800">Simulasi Selesai</h2>
+                <p class="mb-6 text-slate-600">Anda telah menyelesaikan 155 soal simulasi SNBT prosedural.</p>
+                <div class="text-5xl font-bold text-blue-600 mb-8" id="finalScoreDisplay">0%</div>
+                <button onclick="location.reload()" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 px-8 rounded-lg shadow-sm transition">
+                    Ulangi Simulasi
+                </button>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- DATA & UTILS ---
+        const getRandomItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+        
+        const SNBT_STRUCTURE = [
+            { id: 'KPU', name: 'Kemampuan Penalaran Umum', total: 30 },
+            { id: 'PBM', name: 'Kem. Memahami Bacaan & Menulis', total: 20 },
+            { id: 'PPU', name: 'Pengetahuan & Pemahaman Umum', total: 20 },
+            { id: 'PK', name: 'Pengetahuan Kuantitatif', total: 15 },
+            { id: 'LBI', name: 'Literasi dalam Bahasa Indonesia', total: 30 },
+            { id: 'LBING', name: 'Literasi dalam Bahasa Inggris', total: 20 },
+            { id: 'PM', name: 'Penalaran Matematika', total: 20 }
+        ];
+
+        // --- GEMINI API INTEGRATION ---
+        const apiKey = "AIzaSyB2EZKpjRhpfmP4bxW2rFWhDdK7y-YC_Gc"; // Disuntikkan secara dinamis oleh eksekutor lingkungan
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        const generateQuestionWithAI = async (subtestId, subtestName) => {
+            const systemPrompt = `Anda adalah "Mesin Generator Soal SNBT". Tugas Anda adalah membuat 1 soal UTBK dengan tingkat presisi setara dengan panitia pusat.
+Subtes saat ini: ${subtestName} (${subtestId}).
+Buat narasi soal yang memiliki tingkat kesulitan literasi dan numerasi tinggi. Wajib sertakan 1 kunci jawaban yang benar dan 4 pengecoh (distractor) yang logis berdasarkan simulasi kesalahan hitung atau baca yang umum terjadi pada peserta. Berikan penjelasan logika penyelesaian secara presisi.
+Gunakan format bahasa baku Indonesia (kecuali subtes Literasi Bahasa Inggris). Format HTML dasar diperbolehkan (seperti <br> atau <b>).`;
+            
+            const userQuery = `Buat 1 soal baru untuk kategori ${subtestName} (${subtestId}). Pastikan narasinya, nama subjek, variabel angka, dan logika pengecoh benar-benar baru dan tidak mengulang format standar. Kembalikan dalam struktur JSON yang diminta.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            id: { type: "STRING" },
+                            text: { type: "STRING" },
+                            optionsData: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        val: { type: "STRING" },
+                                        correct: { type: "BOOLEAN" },
+                                        typeInfo: { type: "STRING" }
+                                    },
+                                    required: ["val", "correct", "typeInfo"]
+                                }
+                            },
+                            explanation: { type: "STRING" }
+                        },
+                        required: ["id", "text", "optionsData", "explanation"]
+                    }
+                }
+            };
+
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < 6; i++) {
+                try {
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const result = await response.json();
+                    const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!jsonText) throw new Error("Format JSON gagal diekstrak");
+                    return JSON.parse(jsonText);
+                } catch (error) {
+                    if (i === 5) throw error;
+                    document.getElementById('loadingText').innerText = `Mencoba ulang kalibrasi dengan AI... (Percobaan ${i + 1}/5)`;
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        };
+
+        // --- EXAM ENGINE LOGIC ---
+        const app = {
+            queue: [],
+            currentIndex: 0,
+            currentSubtestIndex: 0,
+            questionsInCurrentSubtest: 0,
+            correctAnswersCount: 0,
+            currentQuestionData: null,
+            selectedOptionId: null,
+
+            buildQueue: () => {
+                let tempQueue = [];
+                SNBT_STRUCTURE.forEach(subtest => {
+                    for(let i=0; i<subtest.total; i++) {
+                        tempQueue.push({ subtestId: subtest.id, subtestName: subtest.name });
+                    }
+                });
+                return tempQueue;
+            },
+
+            startExam: () => {
+                app.queue = app.buildQueue();
+                app.currentIndex = 0;
+                app.correctAnswersCount = 0;
+                
+                document.getElementById('welcomeScreen').classList.add('hidden');
+                app.renderCurrentQuestion();
+            },
+
+            renderCurrentQuestion: async () => {
+                if(app.currentIndex >= app.queue.length) {
+                    app.showEndScreen();
+                    return;
+                }
+
+                // UI Reset & Show Loading
+                document.getElementById('questionScreen').classList.add('hidden');
+                document.getElementById('evaluationScreen').classList.add('hidden');
+                document.getElementById('errorScreen').classList.add('hidden');
+                document.getElementById('loadingScreen').classList.remove('hidden');
+                document.getElementById('loadingText').innerText = "Membangun cetak biru dan menyusun narasi soal...";
+                document.getElementById('submitBtn').disabled = true;
+                document.getElementById('submitBtn').classList.replace('bg-blue-600', 'bg-slate-300');
+                document.getElementById('submitBtn').classList.replace('text-white', 'text-slate-500');
+                document.getElementById('submitBtn').classList.add('cursor-not-allowed');
+                app.selectedOptionId = null;
+
+                const meta = app.queue[app.currentIndex];
+                
+                // Track subtest progress
+                if(app.currentIndex === 0 || meta.subtestId !== app.queue[app.currentIndex - 1].subtestId) {
+                    app.questionsInCurrentSubtest = 1;
+                } else {
+                    app.questionsInCurrentSubtest++;
+                }
+
+                // Update Progress UI early
+                document.getElementById('globalProgress').innerText = `${app.currentIndex + 1}/155`;
+                document.getElementById('progressBar').style.width = `${((app.currentIndex) / 155) * 100}%`;
+                document.getElementById('questionCategory').innerText = meta.subtestName;
+                document.getElementById('subtestProgress').innerText = `Soal ${app.questionsInCurrentSubtest} dari ${SNBT_STRUCTURE.find(s => s.id === meta.subtestId).total}`;
+
+                // Fetch Question from AI
+                try {
+                    const qRaw = await generateQuestionWithAI(meta.subtestId, meta.subtestName);
+                    
+                    // Shuffle Options
+                    const shuffledOpts = shuffle(qRaw.optionsData);
+                    const labels = ['A', 'B', 'C', 'D', 'E'];
+                    
+                    app.currentQuestionData = {
+                        ...qRaw,
+                        options: shuffledOpts.map((o, idx) => ({
+                            id: `opt_${idx}`,
+                            label: labels[idx],
+                            text: o.val,
+                            isCorrect: o.correct,
+                            typeInfo: o.type
+                        }))
+                    };
+
+                    // Render Data to UI
+                    document.getElementById('questionId').innerText = `ID: ${app.currentQuestionData.id}`;
+                    document.getElementById('questionText').innerHTML = app.currentQuestionData.text;
+
+                    const optsContainer = document.getElementById('optionsContainer');
+                    optsContainer.innerHTML = '';
+                    
+                    app.currentQuestionData.options.forEach(opt => {
+                        const btn = document.createElement('div');
+                        btn.className = `option-btn w-full text-left border border-slate-300 rounded-lg p-4 cursor-pointer hover:border-blue-400 hover:bg-slate-50 flex flex-col md:flex-row md:items-center gap-3`;
+                        btn.id = opt.id;
+                        btn.onclick = () => app.selectOption(opt.id);
+                        btn.innerHTML = `<span class="font-bold flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-slate-200 text-slate-700 text-sm">${opt.label}</span> <span class="flex-grow">${opt.text}</span>`;
+                        optsContainer.appendChild(btn);
+                    });
+
+                    // Hide Loading, Show Question
+                    document.getElementById('loadingScreen').classList.add('hidden');
+                    document.getElementById('questionScreen').classList.remove('hidden');
+
+                } catch (error) {
+                    console.error("Kesalahan Generasi AI:", error);
+                    document.getElementById('loadingScreen').classList.add('hidden');
+                    document.getElementById('errorScreen').classList.remove('hidden');
+                    
+                    // Revert subtest counter so it doesn't increment on failure
+                    if (app.questionsInCurrentSubtest > 1) {
+                         app.questionsInCurrentSubtest--;
+                    }
+                }
+            },
+
+            selectOption: (id) => {
+                app.selectedOptionId = id;
+                const opts = document.querySelectorAll('.option-btn');
+                opts.forEach(el => {
+                    el.classList.remove('selected', 'border-blue-500');
+                });
+                document.getElementById(id).classList.add('selected', 'border-blue-500');
+                
+                const submitBtn = document.getElementById('submitBtn');
+                submitBtn.disabled = false;
+                submitBtn.classList.replace('bg-slate-300', 'bg-blue-600');
+                submitBtn.classList.replace('text-slate-500', 'text-white');
+                submitBtn.classList.remove('cursor-not-allowed');
+            },
+
+            submitAnswer: () => {
+                if(!app.selectedOptionId) return;
+                
+                const submitBtn = document.getElementById('submitBtn');
+                submitBtn.disabled = true;
+                
+                const selectedOptData = app.currentQuestionData.options.find(o => o.id === app.selectedOptionId);
+                const isCorrect = selectedOptData.isCorrect;
+
+                if (isCorrect) app.correctAnswersCount++;
+
+                // Reveal UI Logic
+                const opts = document.querySelectorAll('.option-btn');
+                opts.forEach(el => {
+                    el.onclick = null; // lock
+                    const optData = app.currentQuestionData.options.find(o => o.id === el.id);
+                    if (optData.isCorrect) {
+                        el.classList.add('correct');
+                        el.classList.replace('border-slate-300', 'border-green-500');
+                    } else if (el.id === app.selectedOptionId && !isCorrect) {
+                        el.classList.add('wrong');
+                        el.classList.replace('border-slate-300', 'border-red-500');
+                    }
+                });
+
+                // Set Evaluation Text
+                const evalHeader = document.getElementById('evalHeader');
+                if (isCorrect) {
+                    evalHeader.className = 'p-4 text-white font-bold text-lg bg-green-600';
+                    evalHeader.innerText = 'Logika Akurat (Benar)';
+                } else {
+                    evalHeader.className = 'p-4 text-white font-bold text-lg bg-red-600';
+                    evalHeader.innerText = 'Gagal (Terjebak Distractor)';
+                }
+
+                document.getElementById('explanationText').innerHTML = app.currentQuestionData.explanation;
+
+                const distractorList = document.getElementById('distractorList');
+                distractorList.innerHTML = '';
+                app.currentQuestionData.options.forEach(opt => {
+                    if(!opt.isCorrect) {
+                        const li = document.createElement('li');
+                        li.innerHTML = `<strong>Opsi ${opt.label}:</strong> ${opt.typeInfo}`;
+                        distractorList.appendChild(li);
+                    }
+                });
+
+                document.getElementById('evaluationScreen').classList.remove('hidden');
+                
+                setTimeout(() => {
+                    document.getElementById('evaluationScreen').scrollIntoView({ behavior: 'smooth' });
+                }, 100);
+            },
+
+            nextQuestion: () => {
+                app.currentIndex++;
+                app.renderCurrentQuestion();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+
+            showEndScreen: () => {
+                document.getElementById('questionScreen').classList.add('hidden');
+                document.getElementById('evaluationScreen').classList.add('hidden');
+                document.getElementById('loadingScreen').classList.add('hidden');
+                document.getElementById('errorScreen').classList.add('hidden');
+                document.getElementById('endScreen').classList.remove('hidden');
+                
+                const finalPercentage = Math.round((app.correctAnswersCount / 155) * 100);
+                document.getElementById('finalScoreDisplay').innerText = `Akurasi Total: ${finalPercentage}%`;
+                document.getElementById('progressBar').style.width = `100%`;
+            }
+        };
+    </script>
+</body>
+</html>
